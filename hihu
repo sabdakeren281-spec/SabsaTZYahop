@@ -1,0 +1,376 @@
+
+<!doctype html>
+<html lang="id"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+<title>Kota Bebas Ultra HD — Heri</title>
+<style>
+html,body{margin:0;height:100%;overflow:hidden;background:#111820;font:14px system-ui,sans-serif;color:#fff;touch-action:none;user-select:none;-webkit-user-select:none}
+canvas{display:block}
+#map{position:fixed;left:12px;top:calc(12px + env(safe-area-inset-top));width:162px;height:108px;border:2px solid #ffffffc0;border-radius:8px;background:#151d24d9;pointer-events:none;box-shadow:0 8px 24px #000a}
+#hud{position:fixed;right:14px;top:calc(12px + env(safe-area-inset-top));text-align:right;pointer-events:none;text-shadow:0 2px 8px #000f;line-height:1.35}
+#stars{font-size:21px;letter-spacing:2px;color:#ffd54f}
+#weaponBox{font-weight:800;font-size:15px;letter-spacing:.6px}
+#moneyUsd{font-weight:900;font-size:23px;color:#76e07a}
+#moneyIdr{font-weight:700;font-size:14px;color:#e5eef5}
+#hpBarWrap{margin-top:6px;width:180px;height:9px;background:#000a;border:1px solid #fff7;border-radius:5px;overflow:hidden;margin-left:auto}
+#hpBar{height:100%;width:100%;background:linear-gradient(90deg,#2ecc71,#9af09a)}
+#sub{position:fixed;left:50%;bottom:calc(14px + env(safe-area-inset-bottom));transform:translateX(-50%);background:#0a0f14b8;border:1px solid #fff3;padding:8px 18px;border-radius:8px;font-weight:800;letter-spacing:.7px;color:#ffe082;text-shadow:0 2px 5px #000;pointer-events:none;white-space:nowrap;backdrop-filter:blur(4px)}
+#msg{position:fixed;top:22%;left:50%;transform:translateX(-50%);background:#0a1016cc;padding:9px 18px;border-radius:8px;font-weight:700;text-shadow:0 2px 6px #000;pointer-events:none;opacity:0;transition:opacity .2s;border:1px solid #fff3}
+#stick{position:fixed;left:18px;bottom:calc(18px + env(safe-area-inset-bottom));width:130px;height:130px;border-radius:50%;background:#0004;border:2px solid #fff7}
+#knob{position:absolute;left:40px;top:40px;width:46px;height:46px;border-radius:50%;background:#ffffffee}
+#btn{position:fixed;right:14px;bottom:calc(112px + env(safe-area-inset-bottom));display:grid;grid-template-columns:88px 88px;gap:8px}
+button{font:700 13px system-ui;color:#fff;background:#192531cc;border:1.5px solid #fff7;border-radius:10px;padding:11px 8px;backdrop-filter:blur(6px)}
+#shoot{background:#b71c1cd9}
+#hit{background:#6d4c41d9}
+#act{background:#1b7a4bd9;display:none;grid-column:1/-1}
+#shop,#dealer{position:fixed;left:50%;top:120px;transform:translateX(-50%);display:none;grid-template-columns:repeat(3,auto);gap:6px;background:#0d161ee6;padding:12px;border-radius:12px;border:1px solid #fff4;z-index:10}
+#shop button,#dealer button{font-size:12px;padding:8px 11px}
+#crosshair{position:fixed;left:50%;top:50%;width:18px;height:18px;transform:translate(-50%,-50%);pointer-events:none;opacity:.72}
+#crosshair:before,#crosshair:after{content:'';position:absolute;background:#fff;box-shadow:0 0 4px #000}
+#crosshair:before{left:8px;top:0;width:2px;height:18px}
+#crosshair:after{top:8px;left:0;width:18px;height:2px}
+</style></head><body>
+<canvas id="map" width="324" height="216"></canvas>
+<div id="hud">
+  <div id="stars">★★★★☆</div>
+  <div id="weaponBox">SCAR | 30/120</div>
+  <div id="moneyUsd">$1,000,000</div>
+  <div id="moneyIdr">Rp1.000.000</div>
+  <div id="hpBarWrap"><div id="hpBar"></div></div>
+</div>
+<div id="crosshair"></div>
+<div id="msg"></div>
+<div id="sub">HERI: BERSIHKAN KOTA DARI PREMAN</div>
+<div id="stick"><div id="knob"></div></div>
+<div id="shop"></div>
+<div id="dealer"></div>
+<div id="btn">
+  <button id="act"></button>
+  <button id="shoot">Tembak</button>
+  <button id="hit">Pukul</button>
+  <button id="swap">Ganti</button>
+  <button id="jump">Loncat</button>
+  <button id="hd">Grafik: Ultra</button>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script>
+const T = THREE, $ = id => document.getElementById(id);
+
+// --- RENDERER ULTRA HD ---
+const scene = new T.Scene();
+scene.fog = new T.FogExp2(0xcfbca6, 0.0058);
+
+const cam = new T.PerspectiveCamera(56, 1, 0.15, 450);
+const ren = new T.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+ren.setPixelRatio(Math.min(devicePixelRatio, 2));
+ren.shadowMap.enabled = true;
+ren.shadowMap.type = T.PCFSoftShadowMap;
+ren.toneMapping = T.ACESFilmicToneMapping;
+ren.toneMappingExposure = 1.12;
+ren.outputEncoding = T.sRGBEncoding;
+document.body.appendChild(ren.domElement);
+
+// Environment Map HDR Prosedural untuk refleksi logam, kaca & genangan air
+function buildEnvMap() {
+  const c = document.createElement('canvas'); c.width = 1024; c.height = 512;
+  const g = c.getContext('2d');
+  const sky = g.createLinearGradient(0, 0, 0, 512);
+  sky.addColorStop(0.0, '#3e6f9c');
+  sky.addColorStop(0.36, '#aac2d8');
+  sky.addColorStop(0.50, '#ecd8be');
+  sky.addColorStop(0.56, '#625a4e');
+  sky.addColorStop(1.0, '#222427');
+  g.fillStyle = sky; g.fillRect(0, 0, 1024, 512);
+  const sg = g.createRadialGradient(760, 185, 8, 760, 185, 160);
+  sg.addColorStop(0, '#fff9e6'); sg.addColorStop(0.3, '#ffd28a88'); sg.addColorStop(1, '#ffd28a00');
+  g.fillStyle = sg; g.fillRect(0, 0, 1024, 512);
+  const tex = new T.CanvasTexture(c);
+  tex.mapping = T.EquirectangularReflectionMapping;
+  tex.encoding = T.sRGBEncoding;
+  const pmrem = new T.PMREMGenerator(ren);
+  const env = pmrem.fromEquirectangular(tex).texture;
+  tex.dispose(); pmrem.dispose();
+  return env;
+}
+scene.environment = buildEnvMap();
+
+// Sky Dome Atmosferik dengan matahari & awan tipis
+const skyMat = new T.ShaderMaterial({
+  side: T.BackSide, depthWrite: false,
+  uniforms: {
+    topColor: { value: new T.Color(0x3f6e9a) },
+    midColor: { value: new T.Color(0xc4d5e4) },
+    horizonColor: { value: new T.Color(0xebd6bc) },
+    sunDir: { value: new T.Vector3(0.58, 0.36, -0.72).normalize() }
+  },
+  vertexShader: `varying vec3 vPos; void main(){ vPos=normalize(position); gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0); }`,
+  fragmentShader: `
+    uniform vec3 topColor, midColor, horizonColor, sunDir;
+    varying vec3 vPos;
+    float hash(vec2 p){ return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453); }
+    float noise(vec2 p){
+      vec2 i=floor(p), f=fract(p); f=f*f*(3.0-2.0*f);
+      return mix(mix(hash(i),hash(i+vec2(1,0)),f.x),mix(hash(i+vec2(0,1)),hash(i+vec2(1,1)),f.x),f.y);
+    }
+    void main(){
+      float h = clamp(vPos.y, 0.0, 1.0);
+      vec3 col = mix(horizonColor, midColor, smoothstep(0.0, 0.25, h));
+      col = mix(col, topColor, smoothstep(0.24, 0.9, h));
+      // Awan lembut
+      vec2 uv = vPos.xz / (vPos.y + 0.18);
+      float c = noise(uv * 2.2) * 0.6 + noise(uv * 5.0) * 0.4;
+      float cloud = smoothstep(0.54, 0.82, c) * smoothstep(0.04, 0.25, h);
+      col = mix(col, vec3(0.98, 0.95, 0.90), cloud * 0.52);
+      float sun = max(dot(normalize(vPos), sunDir), 0.0);
+      col += vec3(1.0, 0.86, 0.58) * pow(sun, 64.0) * 1.1;
+      col += vec3(1.0, 0.78, 0.46) * pow(sun, 6.0) * 0.22;
+      gl_FragColor = vec4(col, 1.0);
+    }`
+});
+scene.add(new T.Mesh(new T.SphereGeometry(280, 36, 24), skyMat));
+
+// Pencahayaan Golden Hour Sinematik
+scene.add(new T.HemisphereLight(0xdbe9f6, 0x5c5142, 0.78));
+const sun = new T.DirectionalLight(0xffe2b0, 2.65);
+sun.castShadow = true;
+sun.shadow.mapSize.set(2048, 2048);
+sun.shadow.bias = -0.0004;
+sun.shadow.normalBias = 0.03;
+Object.assign(sun.shadow.camera, { left: -55, right: 55, top: 55, bottom: -55, near: 5, far: 200 });
+scene.add(sun, sun.target);
+
+const flash = new T.PointLight(0xffb74d, 0, 18, 1.5);
+scene.add(flash);
+
+// --- TEKSTUR PBR RESOLUSI TINGGI (1024x1024) ---
+const texCache = {};
+function makeTex(key, size, rx, ry, draw, isColor = true) {
+  if (texCache[key]) return texCache[key];
+  const c = document.createElement('canvas'); c.width = c.height = size;
+  const g = c.getContext('2d');
+  draw(g, size, size);
+  const t = new T.CanvasTexture(c);
+  t.wrapS = t.wrapT = T.RepeatWrapping;
+  t.repeat.set(rx, ry);
+  t.anisotropy = Math.min(16, ren.capabilities.getMaxAnisotropy());
+  if (isColor) t.encoding = T.sRGBEncoding;
+  return texCache[key] = t;
+}
+
+function asphaltPBR(rx, ry) {
+  const map = makeTex('asp1024_c' + rx + ry, 1024, rx, ry, (g, w, h) => {
+    g.fillStyle = '#383b3f'; g.fillRect(0, 0, w, h);
+    for (let i = 0; i < 42000; i++) {
+      const v = 38 + ((Math.random() * 54) | 0);
+      g.fillStyle = `rgb(${v},${v+1},${v+3})`;
+      g.fillRect(Math.random() * w, Math.random() * h, 2, 2);
+    }
+    // Tambalan aspal & jejak ban
+    g.fillStyle = 'rgba(26,28,32,0.35)';
+    g.fillRect(0, h * 0.2, w, h * 0.14); g.fillRect(0, h * 0.66, w, h * 0.14);
+    for (let k = 0; k < 8; k++) g.fillRect(Math.random() * w, Math.random() * h, 60 + Math.random() * 140, 40 + Math.random() * 90);
+    // Retakan
+    g.strokeStyle = 'rgba(18,20,22,0.75)'; g.lineWidth = 2.5;
+    for (let k = 0; k < 12; k++) {
+      let x = Math.random() * w, y = Math.random() * h;
+      g.beginPath(); g.moveTo(x, y);
+      for (let s = 0; s < 8; s++) { x += (Math.random() - .5) * 65; y += (Math.random() - .5) * 65; g.lineTo(x, y); }
+      g.stroke();
+    }
+  }, true);
+  // Roughness map: area gelap lebih licin (efek genangan tipis reflektif)
+  const rough = makeTex('asp512_r' + rx + ry, 512, rx, ry, (g, w, h) => {
+    g.fillStyle = '#c8c8c8'; g.fillRect(0, 0, w, h);
+    for (let k = 0; k < 12; k++) {
+      const px = Math.random() * w, py = Math.random() * h, rad = 28 + Math.random() * 68;
+      const rg = g.createRadialGradient(px, py, 4, px, py, rad);
+      rg.addColorStop(0, '#323232'); rg.addColorStop(1, '#c8c8c800');
+      g.fillStyle = rg; g.fillRect(0, 0, w, h);
+    }
+  }, false);
+  const bump = makeTex('asp512_b' + rx + ry, 512, rx, ry, (g, w, h) => {
+    g.fillStyle = '#808080'; g.fillRect(0, 0, w, h);
+    for (let i = 0; i < 20000; i++) {
+      const v = (Math.random() * 255) | 0;
+      g.fillStyle = `rgb(${v},${v},${v})`; g.fillRect(Math.random() * w, Math.random() * h, 2, 2);
+    }
+  }, false);
+  return { map, rough, bump };
+}
+
+function plasterPBR(hex, rx, ry) {
+  const base = '#' + hex.toString(16).padStart(6, '0');
+  const map = makeTex('pl1024_' + hex + rx + ry, 512, rx, ry, (g, w, h) => {
+    g.fillStyle = base; g.fillRect(0, 0, w, h);
+    for (let i = 0; i < 12000; i++) {
+      const a = Math.random() * 0.14;
+      g.fillStyle = Math.random() > .5 ? `rgba(255,255,255,${a})` : `rgba(28,24,20,${a})`;
+      g.fillRect(Math.random() * w, Math.random() * h, 3 + Math.random() * 8, 3 + Math.random() * 8);
+    }
+    const gr = g.createLinearGradient(0, h * 0.62, 0, h);
+    gr.addColorStop(0, 'rgba(48,52,42,0)'); gr.addColorStop(1, 'rgba(44,50,38,0.5)');
+    g.fillStyle = gr; g.fillRect(0, h * 0.62, w, h * 0.38);
+  }, true);
+  const bump = makeTex('plb512_' + rx + ry, 256, rx, ry, (g, w, h) => {
+    g.fillStyle = '#808080'; g.fillRect(0, 0, w, h);
+    for (let i = 0; i < 6000; i++) {
+      const v = 85 + ((Math.random() * 90) | 0);
+      g.fillStyle = `rgb(${v},${v},${v})`; g.fillRect(Math.random() * w, Math.random() * h, 4, 4);
+    }
+  }, false);
+  return { map, bump };
+}
+
+function roofTileTex(rx = 4, ry = 3) {
+  return makeTex('roof512_' + rx + ry, 512, rx, ry, (g, w, h) => {
+    g.fillStyle = '#7c3220'; g.fillRect(0, 0, w, h);
+    for (let y = 0; y < h; y += 32) {
+      const gr = g.createLinearGradient(0, y, 0, y + 32);
+      gr.addColorStop(0, '#ad4c34'); gr.addColorStop(0.55, '#6d291a'); gr.addColorStop(1, '#34120b');
+      g.fillStyle = gr; g.fillRect(0, y, w, 30);
+      for (let x = (y / 32 % 2) * 32; x < w; x += 64) {
+        g.fillStyle = 'rgba(255,220,185,0.16)'; g.fillRect(x, y, 26, 12);
+      }
+    }
+  }, true);
+}
+
+function curbTex() {
+  return makeTex('curb512', 512, 20, 1, (g, w, h) => {
+    for (let x = 0; x < w; x += 64) {
+      g.fillStyle = (x / 64) % 2 === 0 ? '#dfb82d' : '#26292c';
+      g.fillRect(x, 0, 64, h);
+    }
+    for (let i = 0; i < 1800; i++) {
+      g.fillStyle = 'rgba(0,0,0,0.18)'; g.fillRect(Math.random() * w, Math.random() * h, 3, 3);
+    }
+  }, true);
+}
+
+function signTex(text, bg = '#15202b', fg = '#ffd54f') {
+  const c = document.createElement('canvas'); c.width = 512; c.height = 128;
+  const g = c.getContext('2d');
+  g.fillStyle = bg; g.fillRect(0, 0, 512, 128);
+  g.strokeStyle = fg; g.lineWidth = 6; g.strokeRect(8, 8, 496, 112);
+  g.fillStyle = fg; g.font = '900 50px system-ui,sans-serif';
+  g.textAlign = 'center'; g.textBaseline = 'middle';
+  g.fillText(text, 256, 68);
+  const t = new T.CanvasTexture(c); t.encoding = T.sRGBEncoding; return t;
+}
+
+const geoCache = {};
+function geo(k, fn) { return geoCache[k] || (geoCache[k] = fn()); }
+function matPBR(color, rough = 0.72, metal = 0.06, extra = {}) {
+  return new T.MeshStandardMaterial(Object.assign({ color, roughness: rough, metalness: metal, envMapIntensity: 1.0 }, extra));
+}
+function box(w, h, d, c, x, y, z, p, m) {
+  const mesh = new T.Mesh(geo('b' + w + ',' + h + ',' + d, () => new T.BoxGeometry(w, h, d)), m || matPBR(c));
+  mesh.position.set(x, y, z); mesh.castShadow = h > 0.18; mesh.receiveShadow = true;
+  (p || scene).add(mesh); return mesh;
+}
+function ball(r, c, x, y, z, p, m) {
+  const mesh = new T.Mesh(geo('s' + r, () => new T.SphereGeometry(r, 24, 18)), m || matPBR(c, 0.6));
+  mesh.position.set(x, y, z); mesh.castShadow = true; mesh.receiveShadow = true;
+  (p || scene).add(mesh); return mesh;
+}
+function tube(a, b, h, c, x, y, z, p, m) {
+  const mesh = new T.Mesh(geo('t' + a + ',' + b + ',' + h, () => new T.CylinderGeometry(a, b, h, 20)), m || matPBR(c, 0.62, 0.08));
+  mesh.position.set(x, y, z); mesh.castShadow = true; mesh.receiveShadow = true;
+  (p || scene).add(mesh); return mesh;
+}
+
+// --- LINGKUNGAN: TANAH, JALAN, SUNGAI, KOLAM ---
+const grassTex = makeTex('grass512', 512, 48, 48, (g, w, h) => {
+  g.fillStyle = '#657d4a'; g.fillRect(0, 0, w, h);
+  for (let i = 0; i < 16000; i++) {
+    g.fillStyle = Math.random() > .5 ? '#536a3d' : '#7b9459';
+    g.fillRect(Math.random() * w, Math.random() * h, 3, 3);
+  }
+});
+const ground = new T.Mesh(new T.PlaneGeometry(360, 360), matPBR(0xffffff, 0.94, 0, { map: grassTex, bumpMap: grassTex, bumpScale: 0.09 }));
+ground.rotation.x = -Math.PI / 2; ground.position.y = -0.02; ground.receiveShadow = true; scene.add(ground);
+
+const aspH = asphaltPBR(28, 1);
+const roadH = new T.Mesh(new T.PlaneGeometry(340, 12.2), matPBR(0xffffff, 1.0, 0.16, { map: aspH.map, roughnessMap: aspH.rough, bumpMap: aspH.bump, bumpScale: 0.07 }));
+roadH.rotation.x = -Math.PI / 2; roadH.position.y = 0.02; roadH.receiveShadow = true; scene.add(roadH);
+
+const aspV = asphaltPBR(1, 24);
+const roadV = new T.Mesh(new T.PlaneGeometry(12.2, 220), matPBR(0xffffff, 1.0, 0.16, { map: aspV.map, roughnessMap: aspV.rough, bumpMap: aspV.bump, bumpScale: 0.07 }));
+roadV.rotation.x = -Math.PI / 2; roadV.position.set(0, 0.025, 56); roadV.receiveShadow = true; scene.add(roadV);
+
+for (let i = -80; i < 84; i += 8) {
+  box(3.4, 0.02, 0.34, 0xeae8e1, i, 0.04, 0);
+  box(0.34, 0.02, 3.4, 0xeae8e1, 0, 0.04, i);
+}
+for (const s of [-8.5, 8.5]) for (let i = -4.5; i <= 4.5; i += 1.4) {
+  box(2.6, 0.03, 0.65, 0xf2f0e8, s, 0.05, i);
+  box(0.65, 0.03, 2.6, 0xf2f0e8, i, 0.05, s);
+}
+
+const pavTex = makeTex('pav512', 512, 30, 2, (g, w, h) => {
+  g.fillStyle = '#aba69c'; g.fillRect(0, 0, w, h);
+  g.strokeStyle = '#6f6a62'; g.lineWidth = 3;
+  for (let x = 0; x < w; x += 64) { g.beginPath(); g.moveTo(x, 0); g.lineTo(x, h); g.stroke(); }
+  for (let y = 0; y < h; y += 64) { g.beginPath(); g.moveTo(0, y); g.lineTo(w, y); g.stroke(); }
+});
+const pavMat = matPBR(0xffffff, 0.85, 0.02, { map: pavTex, bumpMap: pavTex, bumpScale: 0.05 });
+const curbMat = matPBR(0xffffff, 0.7, 0.05, { map: curbTex() });
+for (const s of [-1, 1]) for (const m of [-1, 1]) {
+  box(74, 0.22, 2.6, 0, m * 43, 0.11, s * 7.4, null, pavMat);
+  box(74, 0.28, 0.36, 0, m * 43, 0.14, s * 6.1, null, curbMat);
+  box(2.6, 0.22, 73, 0, s * 7.4, 0.11, m * 43.5, null, pavMat);
+}
+
+// Barrier beton
+function concreteBarrier(x, z, ry = 0) {
+  const g = new T.Group();
+  const cMat = matPBR(0x9a958c, 0.9, 0.02, { bumpMap: aspH.bump, bumpScale: 0.06 });
+  box(2.7, 0.95, 0.68, 0, 0, 0.47, 0, g, cMat);
+  box(2.6, 0.36, 0.44, 0, 0, 0.96, 0, g, cMat);
+  g.position.set(x, 0, z); g.rotation.y = ry; scene.add(g);
+}
+concreteBarrier(-5.8, 4.2, 0.22);
+concreteBarrier(7.2, -4.4, -0.32);
+concreteBarrier(15.2, -6.0, 0.14);
+
+// Kolam renang & air reflektif
+const waterMat = new T.MeshPhysicalMaterial({ color: 0x2095b8, roughness: 0.08, metalness: 0.1, transmission: 0.35, clearcoat: 1.0, transparent: true, opacity: 0.84 });
+box(20, 0.14, 18, 0xe8e4da, 20, 0.07, 21);
+const water = new T.Mesh(new T.BoxGeometry(18, 0.1, 16), waterMat);
+water.position.set(20, 0.15, 20); scene.add(water);
+
+// --- BANGUNAN & RUMAH HERI ---
+const walls = [];
+const roofMat = matPBR(0xffffff, 0.76, 0.05, { map: roofTileTex(3, 2), bumpMap: roofTileTex(3, 2), bumpScale: 0.1 });
+const winGlass = new T.MeshPhysicalMaterial({ color: 0x1d3b52, roughness: 0.05, metalness: 0.15, clearcoat: 1.0, reflectivity: 1.0 });
+
+function sign(text, x, y, z, ry) {
+  const m = new T.Mesh(new T.PlaneGeometry(6.4, 1.5), new T.MeshBasicMaterial({ map: signTex(text) }));
+  m.position.set(x, y, z); m.rotation.y = ry; scene.add(m);
+}
+
+function building(x, z, w, h, d, color, roofColor, name, isHeri = false) {
+  const pm = plasterPBR(color, Math.max(1, Math.round(w / 5)), Math.max(1, Math.round(h / 4)));
+  box(w, h, d, 0, x, h / 2, z, null, matPBR(0xffffff, 0.84, 0.03, { map: pm.map, bumpMap: pm.bump, bumpScale: 0.06 }));
+  box(w + 0.36, 0.56, d + 0.36, 0x6f6a62, x, 0.28, z);
+  box(w + 0.48, 0.32, d + 0.48, 0xc8c2b6, x, h, z);
+  walls.push([x - w / 2 - 0.5, x + w / 2 + 0.5, z - d / 2 - 0.5, z + d / 2 + 0.5]);
+
+  if (roofColor) {
+    const r = new T.Mesh(new T.ConeGeometry(Math.max(w, d) * 0.74, 2.9, 4), roofColor === 0xb5482f ? roofMat : matPBR(roofColor, 0.78));
+    r.position.set(x, h + 1.4, z); r.rotation.y = Math.PI / 4; r.castShadow = true; scene.add(r);
+  }
+  const s = z < 0 ? 1 : -1, f = z + s * (d / 2 + 0.08);
+  box(1.7, 2.5, 0.14, 0x5c3a21, x, 1.25, f, null, matPBR(0x5c3a21, 0.62));
+  box(w * 0.56, 0.18, 1.4, 0x7a3322, x, 2.75, f + s * 0.6, null, roofMat);
+  for (let wx = -w / 2 + 2.1; wx <= w / 2 - 2.1; wx += 3.6) {
+    if (Math.abs(wx) < 1.3) continue;
+    box(1.7, 1.52, 0.12, 0xdfd9cf, x + wx, 2.2, f);
+    box(1.48, 1.32, 0.14, 0, x + wx, 2.2, f + s * 0.02, null, winGlass);
+  }
+  if (name) sign(name, x, h + 0.65, f + s * 0.12, s > 0 ? 0 : Math.PI);
+
+  if (isHeri) {
+    const gz = z + s * (d / 2 + 3.6);
+    box(w + 1.8, 1.35, 0.35, 0x8d857b, 
